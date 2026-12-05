@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://teaching-works-lab.github.io/curriculum-dag-kit/schemas/revision-workbench.schema.json",
+  "title": "Curriculum Version Revision & Sandbox DAG Dataset",
+  "type": "object",
+  "required": [
+    "meta",
+    "compare",
+    "modules",
+    "domains",
+    "pools_2027",
+    "pools_2025",
+    "c27",
+    "e27",
+    "syl",
+    "c25",
+    "e25"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["major", "baseline", "target"],
+      "properties": {
+        "major": { "type": "string", "minLength": 1 },
+        "baseline": { "type": "string", "minLength": 1 },
+        "target": { "type": "string", "minLength": 1 },
+        "target_short": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "badge": { "type": "string" },
+        "tab4_title": { "type": "string" },
+        "pbl_title": { "type": "string" },
+        "default_selected_target": { "type": "string" },
+        "default_selected_baseline": { "type": "string" },
+        "default_active_syl": { "type": "string" },
+        "backUrl": { "type": "string" },
+        "backLabel": { "type": "string" },
+        "pbl_chain": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step", "cid", "sub"],
+            "properties": {
+              "step": { "type": "string" },
+              "cid": { "type": "string" },
+              "sub": { "type": "string" }
+            }
+          }
+        },
+        "kpi_notes": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "compare": {
+      "type": "object",
+      "required": ["p2025", "p2027"]
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "o", "t", "s", "g", "c", "in", "out"]
+      }
+    },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "short", "is_gen", "cidx"]
+      }
+    },
+    "pools_2027": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "sem", "choose", "credits", "default_pick"]
+      }
+    },
+    "pools_2025": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "sem", "credits", "default_pick"]
+      }
+    },
+    "c27": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 14,
+        "maxItems": 14
+      }
+    },
+    "e27": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4
+      }
+    },
+    "syl": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["pos", "car", "ass", "u"],
+        "properties": {
+          "pos": { "type": "string" },
+          "car": { "type": "string" },
+          "ass": { "type": "string" },
+          "u": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4
+            }
+          }
+        }
+      }
+    },
+    "c25": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "array",
+        "minItems": 10,
+        "maxItems": 10
+      }
+    },
+    "e25": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 4,
+        "maxItems": 4
+      }
+    },
+    "c25_mod_map": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

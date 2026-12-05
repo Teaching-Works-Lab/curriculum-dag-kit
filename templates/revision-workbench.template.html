@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{PAGE_TITLE}}</title>
+  <!--__WORKBENCH_STYLES__-->
+  <style>
+    .dag-card {
+      transition: transform 0.14s ease, opacity 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .dag-card:hover {
+      transform: translateY(-1px);
+    }
+    .dag-card.dragging {
+      opacity: 0.45;
+      transform: scale(0.97);
+    }
+    .drop-active {
+      outline: 2px dashed var(--primary);
+      outline-offset: -2px;
+      background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+    .node-dim {
+      opacity: 0.18;
+    }
+    .node-focus {
+      box-shadow: 0 0 0 2px var(--primary), 0 4px 12px color-mix(in srgb, var(--primary) 24%, transparent);
+      border-color: var(--primary) !important;
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card)) !important;
+    }
+    .node-up {
+      box-shadow: 0 0 0 2px var(--chart-1);
+      border-color: var(--chart-1) !important;
+      background-color: color-mix(in srgb, var(--chart-1) 12%, var(--card)) !important;
+    }
+    .node-down {
+      box-shadow: 0 0 0 2px var(--chart-2);
+      border-color: var(--chart-2) !important;
+      background-color: color-mix(in srgb, var(--chart-2) 12%, var(--card)) !important;
+    }
+    .node-err {
+      box-shadow: 0 0 0 2px var(--error);
+      border-color: var(--error) !important;
+      background-color: color-mix(in srgb, var(--error) 12%, var(--card)) !important;
+    }
+    .node-warn {
+      box-shadow: 0 0 0 2px var(--warning);
+      border-color: var(--warning) !important;
+      background-color: color-mix(in srgb, var(--warning) 12%, var(--card)) !important;
+    }
+    .pool-picked {
+      border-color: var(--primary) !important;
+      background-color: color-mix(in srgb, var(--primary) 15%, var(--card)) !important;
+      color: var(--foreground) !important;
+    }
+    .pool-unpicked {
+      border-style: dashed !important;
+      opacity: 0.56;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1680px] mx-auto px-3 sm:px-5 py-3 space-y-3 min-w-0">
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 id="hdr-title" class="text-base sm:text-lg font-bold tracking-tight truncate">培养方案版本重构与多维 DAG 沙盒</h1>
+            <span id="hdr-badge" class="text-xs px-2 py-0.5 rounded border border-[var(--primary)] font-medium" style="background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)">能力模块 × 拓扑零冲突校验</span>
+          </div>
+          <p id="hdr-sub" class="text-xs text-[var(--muted-foreground)] mt-0.5">支持按能力模块/内容域双泳道切换、跨学期拖拽排课、选修池单选推演与新旧版本对照审计</p>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <a id="portal-back-link" href="#" class="hidden text-xs px-2.5 py-1.5 rounded border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] shrink-0">← 返回门户</a>
+          <button id="theme-toggle" type="button" class="text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:border-[var(--primary)] shrink-0" title="切换浅色/深色主题">浅色/深色</button>
+          <div class="relative flex-1 sm:w-72">
+            <input id="global-search" type="search" placeholder="搜索新旧版本课程名、编号或核心关键词..." class="w-full text-xs px-2.5 py-1.5 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+            <div id="search-dropdown" class="hidden absolute left-0 right-0 top-full mt-1 z-50 bg-[var(--card)] border border-[var(--card-border)] rounded-lg shadow-lg max-h-72 overflow-y-auto divide-y divide-[var(--border)]"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Health KPI & Action Strip -->
+      <div id="health-bar" class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)] text-xs">
+        <div id="health-pills" class="flex flex-wrap items-center gap-1.5"></div>
+        <div class="flex items-center gap-2">
+          <button id="btn-reset-sim" class="px-2.5 py-1 rounded border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] font-medium">一键复位新版方案</button>
+          <button id="btn-export-json" class="px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">导出排课 JSON</button>
+        </div>
+      </div>
+
+      <!-- Main Navigation Tabs -->
+      <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pt-2 border-t border-[var(--border)] text-xs">
+        <button data-tab="dag" class="nav-tab px-3 py-1.5 rounded font-medium">1. 整体 2D 泳道 DAG（可拖拽沙盒）</button>
+        <button data-tab="modules" class="nav-tab px-3 py-1.5 rounded font-medium">2. 能力模块专属子 DAG</button>
+        <button id="tab-btn-compare" data-tab="compare" class="nav-tab px-3 py-1.5 rounded font-medium">3. 新旧版本对比审计与变革矩阵</button>
+        <button id="tab-btn-syllabi" data-tab="syllabi" class="nav-tab px-3 py-1.5 rounded font-medium">4. 核心重构模拟大纲与交付链</button>
+        <button id="mobile-inspector-btn" class="md:hidden ml-auto px-2.5 py-1.5 rounded border border-[var(--primary)] text-[var(--primary)] font-medium">详情抽屉</button>
+      </div>
+    </header>
+
+    <!-- Main 2-Pane Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start min-w-0">
+      <main id="main-stage" class="md:col-span-8 min-w-0 space-y-3">
+        <!-- TAB 1: OVERALL 2D SWIMLANE DAG + DRAG SANDBOX -->
+        <section id="view-dag" class="space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-semibold text-[var(--muted-foreground)]">版本视角：</span>
+                <button id="ver-btn-target" data-ver="2027" class="ver-btn px-2.5 py-1 rounded border font-medium">新版模拟方案（拖拽排课）</button>
+                <button id="ver-btn-base" data-ver="2025" class="ver-btn px-2.5 py-1 rounded border font-medium">原版对照（看卡点）</button>
+                <button id="ver-btn-diff" data-ver="diff" class="ver-btn px-2.5 py-1 rounded border font-medium">版本演进 Diff</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="dag-lane-mode" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option id="opt-lane-mod" value="module" selected>泳道：按能力模块</option>
+                  <option id="opt-lane-dom" value="domain">泳道：按学科内容域</option>
+                </select>
+                <select id="dag-edge-mode" class="px-2 py-1 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  <option value="smart" selected>连线：焦点链 + 异常冲突 + 核心主线</option>
+                  <option value="all">连线：全量跨学期依赖</option>
+                  <option value="cross">连线：仅跨模块衔接桥</option>
+                </select>
+                <label class="inline-flex items-center gap-1 cursor-pointer">
+                  <input id="dag-show-gen" type="checkbox" class="accent-[var(--primary)]" />
+                  <span>显示公共通识/数理底座</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Interactive Elective Pool Chooser -->
+            <div id="pool-bar" class="pt-2 border-t border-[var(--border)] space-y-1.5 text-xs"></div>
+
+            <!-- Conflict Alert Banner -->
+            <div id="conflict-banner" class="hidden rounded border border-[var(--error)] p-2 text-xs" style="background:color-mix(in srgb,var(--error) 10%,transparent)"></div>
+
+            <!-- Legend -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--primary)"></span> 选中焦点 / 实线=跨学期先修</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span> 上游先修课程</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span> 下游后续赋能</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--warning)"></span> 虚线=同学期并发/挤压</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--error)"></span> 红线=先修倒挂 / 同池冲突</span>
+              <span class="ml-auto font-medium text-[var(--foreground)]">提示：在新版沙盒模式下可直接拖拽课程卡片到 S1–S8 任意学期列，实时验证拓扑</span>
+            </div>
+          </div>
+
+          <!-- Swimlane Grid + SVG Edge Overlay -->
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-2 sm:p-3 overflow-x-auto">
+            <div id="dag-stage" class="relative min-w-[1080px]">
+              <svg id="dag-svg" overflow="visible" class="pointer-events-none absolute inset-0 w-full h-full z-20"></svg>
+              <div id="dag-grid" class="relative z-10"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: 6 MODULE DEDICATED SUB-DAGS -->
+        <section id="view-modules" class="hidden space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">选择能力模块查看专属子 DAG 与跨模块输入/输出契约：</div>
+            <div id="mod-pills" class="flex flex-wrap gap-1.5 text-xs"></div>
+          </div>
+          <div id="mod-detail-stage" class="space-y-3"></div>
+        </section>
+
+        <!-- TAB 3: 2025 vs 2027 AUDIT COMPARISON & LINEAGE MATRIX -->
+        <section id="view-compare" class="hidden space-y-3">
+          <div id="cmp-kpis" class="grid grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <h2 id="cmp-cr-title" class="font-bold text-sm">S1–S8 学分负荷对比</h2>
+                <span class="text-[var(--muted-foreground)]">总分严格保持 185+5</span>
+              </div>
+              <div id="chart-credits" class="w-full overflow-x-auto"></div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <h2 class="font-bold text-sm">S1–S6 集中实践周数对比（消峰填谷）</h2>
+                <span class="text-[var(--muted-foreground)]">目标区间：2–6 周/学期</span>
+              </div>
+              <div id="chart-weeks" class="w-full overflow-x-auto"></div>
+            </div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <h2 id="cmp-list-title" class="font-bold text-sm">课程演变清单与重排理由</h2>
+              <div id="cmp-filters" class="flex flex-wrap gap-1"></div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th class="py-1.5 pr-2">新版新设/重构课程</th>
+                    <th class="py-1.5 px-2">学期·学分</th>
+                    <th class="py-1.5 px-2">所属模块</th>
+                    <th class="py-1.5 px-2">演变类型</th>
+                    <th class="py-1.5 px-2">承接自原版课程</th>
+                    <th class="py-1.5 pl-2">设计意图与解卡点效果</th>
+                  </tr>
+                </thead>
+                <tbody id="cmp-tbody" class="divide-y divide-[var(--border)]"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: 14 REBUILT SYLLABI + 3D PRINTING LINE PBL -->
+        <section id="view-syllabi" class="hidden space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="pbl-chain-title" class="text-sm font-bold">核心课程全栈交付链与综合实践闭环</h2>
+              <span class="text-xs text-[var(--muted-foreground)]">点击任意环节跳转核心大纲</span>
+            </div>
+            <div id="pbl-chain" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs"></div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-2.5 space-y-1.5">
+              <div id="syl-list-title" class="text-xs font-semibold text-[var(--muted-foreground)] px-1">核心重构模拟大纲目录</div>
+              <div id="syl-list" class="space-y-1 text-xs"></div>
+            </div>
+            <div id="syl-detail" class="lg:col-span-8 bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-3"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Right Inspector Drawer -->
+      <aside id="inspector-pane" class="hidden md:block md:col-span-4 bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-3 md:sticky md:top-3 max-h-[88vh] overflow-y-auto min-w-0">
+        <div class="flex items-center justify-between border-b border-[var(--border)] pb-2 text-xs">
+          <span class="font-bold text-sm">课程透视与大纲详情</span>
+          <button id="close-inspector-btn" class="md:hidden px-2 py-0.5 rounded border border-[var(--border)]">返回</button>
+        </div>
+        <div id="inspector-body" class="space-y-3 text-xs"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div id="export-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background:color-mix(in srgb,var(--background) 78%,transparent)">
+    <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg max-w-2xl w-full p-4 space-y-3 shadow-xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold">导出当前模拟排课方案 JSON</h3>
+        <button id="close-export" class="text-xs px-2 py-1 rounded border border-[var(--border)]">关闭</button>
+      </div>
+      <textarea id="export-text" rows="12" readonly class="w-full text-xs font-mono p-2 rounded bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]"></textarea>
+      <div class="flex justify-end gap-2 text-xs">
+        <button id="copy-export" class="px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">复制到剪贴板</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  const RAW = /*__REVISION_DATA__*/ ;
+
+  // --- Data Normalization ---
+  const C27_BASE = RAW.c27.map(a => ({
+    id: a[0], title: a[1], origSem: a[2], sb: a[3], cr: a[4], tot_h: a[5], prac_h: a[6],
+    wk: a[7], pool: a[8], dom: a[9], mod: a[10], ctype: a[11], f25: a[12],
+    note: a[13] || "保留通识/数理底座课程"
+  }));
+  const C25 = RAW.c25.map(a => ({
+    id: a[0], title: a[1], sem: a[2], sb: a[3], cr: a[4], tot_h: a[5], prac_h: a[6],
+    wk: a[7], pool: a[8], dom: a[9],
+    mod: a[9] === "DOM-GEN" ? "MOD-BASE-GEN" : (a[9] === "DOM-MATH" ? "MOD-BASE-MATH" : map25ToMod(a[0], a[9]))
+  }));
+  const _F25_TO_MOD = {};
+  for (const _c of C27_BASE) {
+    for (const _oid of (_c.f25 || [])) {
+      if (!_F25_TO_MOD[_oid] && _c.mod !== "MOD-BASE-GEN" && _c.mod !== "MOD-BASE-MATH") _F25_TO_MOD[_oid] = _c.mod;
+    }
+  }
+  function map25ToMod(id, dom) {
+    if (RAW.c25_mod_map && RAW.c25_mod_map[id]) return RAW.c25_mod_map[id];
+    if (_F25_TO_MOD[id]) return _F25_TO_MOD[id];
+    if (dom === "DOM-GEN") return "MOD-BASE-GEN";
+    if (dom === "DOM-MATH") return "MOD-BASE-MATH";
+    return (RAW.modules[0] && RAW.modules[0].id) || "MOD-BASE-GEN";
+  }
+
+  const E27 = RAW.e27.map(a => ({ s: a[0], t: a[1], r: a[2], m: a[3] }));
+  const E25 = RAW.e25.map(a => ({ s: a[0], t: a[1], r: a[2], m: a[3] }));
+  const DOM_MAP = Object.fromEntries(RAW.domains.map(d => [d.id, d]));
+  const MOD_LIST = [
+    ...RAW.modules,
+    { id: "MOD-BASE-MATH", o: 7, t: "数理基础底座", s: "微积分/线代/概率/大物", g: "工程建模与控制理论的公共数学与物理基础", c: "数学工具与计算物理", in: [], out: [] },
+    { id: "MOD-BASE-GEN", o: 8, t: "公共通识与素质", s: "思政/英语/体育/跨学期", g: "思政、体美劳、外语与双创通识教育", c: "通识素质平台", in: [], out: [] }
+  ];
+  const MOD_MAP = Object.fromEntries(MOD_LIST.map(m => [m.id, m]));
+  const CHANGE_LABEL = {
+    promoted: "升格必修",
+    split: "电数分设",
+    merged: "合并聚焦",
+    moved: "跨期调整",
+    upgraded: "内容重构",
+    demoted_elective: "降为选修",
+    kept: "稳态保留"
+  };
+
+  // --- App State ---
+  const state = {
+    tab: "dag",
+    ver: "2027", // "2027" | "2025" | "diff"
+    laneMode: "module", // "module" | "domain"
+    edgeMode: "smart", // "smart" | "all" | "cross"
+    showGen: false,
+    simSem: Object.fromEntries(C27_BASE.map(c => [c.id, c.origSem])),
+    picks27: Object.fromEntries(RAW.pools_2027.map(p => [p.id, p.default_pick])),
+    picks25: Object.fromEntries(RAW.pools_2025.map(p => [p.id, p.default_pick])),
+    selectedId: (RAW.meta && RAW.meta.default_selected_target) || (C27_BASE.find(c => c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH") || C27_BASE[0] || {}).id || "",
+    activeMod: (RAW.modules && RAW.modules[0] && RAW.modules[0].id) || "",
+    cmpFilter: "changed",
+    activeSyl: (RAW.meta && RAW.meta.default_active_syl) || Object.keys(RAW.syl || {})[0] || ""
+  };
+
+  // Helper getters
+  function getCurCourses() {
+    if (state.ver === "2025") return C25;
+    return C27_BASE.map(c => ({
+      ...c,
+      sem: state.simSem[c.id],
+      sb: c.sb === "cross" ? "cross" : ("S" + state.simSem[c.id])
+    }));
+  }
+  function getCurPicks() {
+    return state.ver === "2025" ? new Set(Object.values(state.picks25)) : new Set(Object.values(state.picks27));
+  }
+  function getCurEdgesRaw() {
+    return state.ver === "2025" ? E25 : E27;
+  }
+
+  function analyzeTopology() {
+    const courses = getCurCourses();
+    const cmap = Object.fromEntries(courses.map(c => [c.id, c]));
+    const picks = getCurPicks();
+    const rawEdges = getCurEdgesRaw();
+    const backward = [], sameSemPre = [], poolConf = [], cleanEdges = [];
+
+    for (const e of rawEdges) {
+      const sc = cmap[e.s], tc = cmap[e.t];
+      if (!sc || !tc) continue;
+      if (state.ver !== "2025") {
+        // Live dynamic check against current dragged semesters!
+        if (sc.pool && sc.pool === tc.pool) {
+          poolConf.push({ ...e, sc, tc });
+        } else if (e.r === "prerequisite_of") {
+          if (sc.sem > tc.sem) backward.push({ ...e, sc, tc });
+          else if (sc.sem === tc.sem) sameSemPre.push({ ...e, sc, tc });
+          else cleanEdges.push({ ...e, sc, tc });
+        } else {
+          if (sc.sem > tc.sem) backward.push({ ...e, sc, tc });
+          else cleanEdges.push({ ...e, sc, tc });
+        }
+      } else {
+        if (e.r === "backward_prereq") backward.push({ ...e, sc, tc });
+        else if (e.r === "pool_conflict") poolConf.push({ ...e, sc, tc });
+        else if (e.r === "concurrent_support") {
+          if (e.m.indexOf("课程大纲") >= 0) sameSemPre.push({ ...e, sc, tc });
+          cleanEdges.push({ ...e, sc, tc });
+        } else {
+          cleanEdges.push({ ...e, sc, tc });
+        }
+      }
+    }
+
+    // Per semester stats (real selected path)
+    const semStats = {};
+    for (let s = 1; s <= 8; s++) semStats["S" + s] = { cr: 0, h: 0, pr: 0, wk: 0, cnt: 0 };
+    semStats["cross"] = { cr: 0, h: 0, pr: 0, wk: 0, cnt: 0 };
+    let totCr = 0, totH = 0, totPr = 0, selCnt = 0;
+    for (const c of courses) {
+      if (c.pool && !picks.has(c.id)) continue;
+      selCnt++;
+      totCr += c.cr;
+      totH += c.tot_h;
+      totPr += c.prac_h;
+      const bucket = c.sb === "cross" ? "cross" : ("S" + c.sem);
+      const st = semStats[bucket];
+      if (st) {
+        st.cr += c.cr; st.h += c.tot_h; st.pr += c.prac_h; st.wk += c.wk; st.cnt++;
+      }
+    }
+    return { courses, cmap, picks, backward, sameSemPre, poolConf, cleanEdges, semStats, totCr, totH, totPr, selCnt };
+  }
+
+  function modColor(idx) {
+    const vars = ["var(--chart-1)","var(--chart-2)","var(--chart-3)","var(--chart-4)","var(--chart-5)","var(--chart-6)"];
+    return vars[((idx - 1) % vars.length + vars.length) % vars.length];
+  }
+
+  function ctypeBadge(ctype) {
+    const map = {
+      promoted: { txt: "升格必修", col: "var(--chart-2)" },
+      split: { txt: "电数分设", col: "var(--chart-1)" },
+      merged: { txt: "合并聚焦", col: "var(--chart-5)" },
+      moved: { txt: "跨期调整", col: "var(--chart-3)" },
+      upgraded: { txt: "内容重构", col: "var(--primary)" },
+      demoted_elective: { txt: "降为选修", col: "var(--warning)" },
+      kept: { txt: "保留", col: "var(--muted-foreground)" }
+    };
+    return map[ctype] || map.kept;
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  // --- Render Health KPI Bar ---
+  function renderHealth() {
+    const topo = analyzeTopology();
+    const pillsEl = document.getElementById("health-pills");
+    const pracPct = (topo.totPr / Math.max(1, topo.totH) * 100).toFixed(1);
+    const hasBack = topo.backward.length > 0;
+    const hasSame = topo.sameSemPre.length > 0;
+    const hasPool = topo.poolConf.length > 0;
+
+    let movedCount = 0;
+    if (state.ver !== "2025") {
+      for (const c of C27_BASE) if (state.simSem[c.id] !== c.origSem) movedCount++;
+    }
+
+    const mkPill = (label, val, toneVar, title) =>
+      `<span title="${esc(title||'')}" class="inline-flex items-center gap-1.5 px-2 py-1 rounded border font-medium" style="border-color:${toneVar};background:color-mix(in srgb,${toneVar} 12%,var(--card))">
+        <span class="text-[var(--muted-foreground)]">${esc(label)}</span>
+        <span class="font-bold tabular-nums" style="color:${toneVar}">${esc(val)}</span>
+      </span>`;
+
+    pillsEl.innerHTML = [
+      mkPill("版本", state.ver === "2025" ? ((RAW.meta && RAW.meta.baseline) || "原版") : ((RAW.meta && RAW.meta.target_short) || "新版模拟"), "var(--primary)", "当前拓扑版本"),
+      mkPill("实修总学分", `${topo.totCr}+5`, Math.abs(topo.totCr - 185) < 0.01 ? "var(--success)" : "var(--warning)", "课内实修 + 5第二课堂"),
+      mkPill("实践占比", `${topo.totPr}h (${pracPct}%)`, "var(--chart-2)", "总实践/实验/上机学时"),
+      mkPill("先修倒挂", `${topo.backward.length} 处`, hasBack ? "var(--error)" : "var(--success)", "sem(先修) > sem(后续)"),
+      mkPill("同学期强挤压", `${topo.sameSemPre.length} 处`, hasSame ? "var(--warning)" : "var(--success)", "先修课与后续课在同一学期"),
+      mkPill("同池互斥冲突", `${topo.poolConf.length} 处`, hasPool ? "var(--error)" : "var(--success)", "互斥选修池内部互相引用"),
+      movedCount > 0 ? mkPill("沙盒拖拽改动", `${movedCount} 门`, "var(--chart-3)", "相对初始新版方案的手动拖动") : ""
+    ].join("");
+  }
+
+  // --- Render Tabs & Nav State ---
+  function syncNavChrome() {
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      const on = btn.dataset.tab === state.tab;
+      btn.style.background = on ? "var(--primary)" : "transparent";
+      btn.style.color = on ? "var(--primary-foreground)" : "var(--foreground)";
+    });
+    ["dag","modules","compare","syllabi"].forEach(t => {
+      document.getElementById("view-" + t).classList.toggle("hidden", state.tab !== t);
+    });
+    document.querySelectorAll(".ver-btn").forEach(btn => {
+      const on = btn.dataset.ver === state.ver;
+      btn.style.borderColor = on ? "var(--primary)" : "var(--border)";
+      btn.style.background = on ? "color-mix(in srgb,var(--primary) 15%,var(--card))" : "transparent";
+      btn.style.color = on ? "var(--primary)" : "var(--foreground)";
+    });
+  }
+
+  // --- TAB 1: OVERALL 2D SWIMLANE DAG ---
+  function renderPoolBar(topo) {
+    const bar = document.getElementById("pool-bar");
+    const pools = state.ver === "2025" ? RAW.pools_2025 : RAW.pools_2027;
+    const cmap = Object.fromEntries(topo.courses.map(c => [c.id, c]));
+    const byPool = {};
+    for (const c of topo.courses) if (c.pool) (byPool[c.pool] = byPool[c.pool] || []).push(c);
+
+    bar.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span class="font-semibold text-[var(--muted-foreground)]">${state.ver === "2025" ? "2025 六大选修池（单选推演，留意 S7 六选一）：" : "2027 四大洁净选修池（每池仅 2.0 学分，单选互斥不卡先修）："}</span></div>` +
+      `<div class="grid grid-cols-1 lg:grid-cols-2 gap-1.5">` +
+      pools.map(p => {
+        const opts = byPool[p.id] || [];
+        const picked = state.ver === "2025" ? state.picks25[p.id] : state.picks27[p.id];
+        return `<div class="rounded border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-[var(--foreground)] mr-1">${esc(p.title)}</span>` +
+          opts.map(opt => {
+            const on = opt.id === picked;
+            return `<button data-pick-pool="${esc(p.id)}" data-pick-id="${esc(opt.id)}" class="px-2 py-0.5 rounded border text-xs transition-all ${on ? "pool-picked font-semibold" : "pool-unpicked border-[var(--border)] text-[var(--muted-foreground)] hover:opacity-90"}">${on ? "✓ " : "○ "}${esc(opt.title.split("（")[0])}</button>`;
+          }).join("") +
+        `</div>`;
+      }).join("") + `</div>`;
+
+    bar.querySelectorAll("[data-pick-pool]").forEach(btn => {
+      btn.onclick = () => {
+        const pid = btn.dataset.pickPool, cid = btn.dataset.pickId;
+        if (state.ver === "2025") state.picks25[pid] = cid;
+        else state.picks27[pid] = cid;
+        state.selectedId = cid;
+      
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+      };
+    });
+  }
+
+  function renderConflictBanner(topo) {
+    const el = document.getElementById("conflict-banner");
+    const items = [];
+    topo.backward.forEach(x => items.push(`<div><strong>[先修倒挂]</strong> S${x.sc.sem} ${esc(x.sc.title)} → S${x.tc.sem} ${esc(x.tc.title)}（${esc(x.m)}）</div>`));
+    topo.poolConf.forEach(x => items.push(`<div><strong>[同池互斥冲突]</strong> ${esc(x.sc.title)} 互斥 ${esc(x.tc.title)}（${esc(x.m)}）</div>`));
+    topo.sameSemPre.forEach(x => items.push(`<div class="text-[var(--foreground)]"><strong style="color:var(--warning)">[同学期先修挤压]</strong> S${x.sc.sem} ${esc(x.sc.title)} 与 ${esc(x.tc.title)} 同在 S${x.sc.sem}</div>`));
+    if (!items.length) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+    } else {
+      el.classList.remove("hidden");
+      el.innerHTML = `<div class="font-bold mb-1" style="color:var(--error)">检测到 ${topo.backward.length} 处倒挂 / ${topo.poolConf.length} 处同池冲突 / ${topo.sameSemPre.length} 处同学期挤压：</div><div class="space-y-0.5 max-h-24 overflow-y-auto">${items.slice(0, 8).join("")}${items.length > 8 ? `<div>...其余 ${items.length - 8} 项</div>` : ""}</div>`;
+    }
+  }
+
+  function getBFS(focusId, edges) {
+    const up = new Set(), down = new Set();
+    if (!focusId) return { up, down };
+    const preMap = {}, postMap = {};
+    for (const e of edges) {
+      (postMap[e.s] = postMap[e.s] || []).push(e.t);
+      (preMap[e.t] = preMap[e.t] || []).push(e.s);
+    }
+    let q = [focusId];
+    while (q.length) {
+      const cur = q.shift();
+      for (const p of (preMap[cur] || [])) if (!up.has(p) && p !== focusId) { up.add(p); q.push(p); }
+    }
+    q = [focusId];
+    while (q.length) {
+      const cur = q.shift();
+      for (const n of (postMap[cur] || [])) if (!down.has(n) && n !== focusId) { down.add(n); q.push(n); }
+    }
+    return { up, down };
+  }
+
+  function renderDagGrid() {
+    const topo = analyzeTopology();
+    renderPoolBar(topo);
+    renderConflictBanner(topo);
+
+    const visibleCourses = topo.courses.filter(c => state.showGen || (c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH"));
+    const rows = state.laneMode === "module"
+      ? MOD_LIST.filter(m => state.showGen || (m.id !== "MOD-BASE-GEN" && m.id !== "MOD-BASE-MATH"))
+      : RAW.domains.filter(d => state.showGen || (d.id !== "DOM-GEN" && d.id !== "DOM-MATH")).map(d => ({ id: d.id, t: d.title, s: d.short, o: d.cidx }));
+
+    // Determine active edges for SVG & focus highlighting
+    const allRelEdges = [...topo.cleanEdges, ...topo.backward, ...topo.sameSemPre, ...topo.poolConf];
+    const focus = topo.cmap[state.selectedId] ? state.selectedId : null;
+    const { up, down } = getBFS(focus, allRelEdges);
+    const conflictIds = new Set();
+    topo.backward.forEach(x => { conflictIds.add(x.s); conflictIds.add(x.t); });
+    topo.poolConf.forEach(x => { conflictIds.add(x.s); conflictIds.add(x.t); });
+
+    const sameSemIds = new Set();
+    topo.sameSemPre.forEach(x => { sameSemIds.add(x.s); sameSemIds.add(x.t); });
+
+    const gridEl = document.getElementById("dag-grid");
+    const canDrag = state.ver !== "2025";
+
+    // Column Headers (S1..S8) with live credit & practice week loads
+    let html = `<div class="grid gap-1.5 mb-2" style="grid-template-columns: 156px repeat(8, minmax(112px, 1fr));">
+      <div class="rounded border border-[var(--border)] bg-[var(--background)] p-2 flex flex-col justify-center">
+        <div class="text-xs font-bold">${state.laneMode === "module" ? "能力模块 \\ 学期" : "内容域 \\ 学期"}</div>
+        <div class="text-xs text-[var(--muted-foreground)]">${canDrag ? "支持跨列拖拽改期" : "2025 只读对照"}</div>
+      </div>`;
+
+    for (let s = 1; s <= 8; s++) {
+      const st = topo.semStats["S" + s];
+      const crWarn = st.cr > 28.0;
+      const wkWarn = (s <= 6 && (st.wk > 6 || st.wk === 0));
+      html += `<div class="rounded border border-[var(--border)] bg-[var(--background)] p-2 text-center">
+        <div class="text-xs font-bold">S${s} · 大${Math.ceil(s/2)}${s%2===1?"上":"下"}</div>
+        <div class="text-xs mt-0.5 tabular-nums font-semibold" style="color:${crWarn ? "var(--error)" : "var(--foreground)"}">${st.cr} 学分</div>
+        <div class="text-xs tabular-nums" style="color:${wkWarn ? "var(--error)" : "var(--muted-foreground)"}">集中实践 ${st.wk}w</div>
+      </div>`;
+    }
+    html += `</div>`;
+
+    // Swimlane rows
+    html += `<div class="space-y-1.5">`;
+    for (const row of rows) {
+      const rowColor = modColor(row.o || 1);
+      html += `<div class="grid gap-1.5 items-stretch" style="grid-template-columns: 156px repeat(8, minmax(112px, 1fr));">`;
+      html += `<div class="rounded border border-[var(--border)] p-2 flex flex-col justify-between" style="border-left:4px solid ${rowColor};background:color-mix(in srgb,${rowColor} 7%,var(--card))">
+        <div>
+          <div class="text-xs font-bold leading-snug">${esc(row.t)}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${esc(row.s)}</div>
+        </div>
+        ${state.laneMode === "module" && row.o <= 6 ? `<button data-open-mod="${esc(row.id)}" class="mt-2 text-left text-xs font-medium underline" style="color:var(--link)">打开模块子DAG →</button>` : ""}
+      </div>`;
+
+      for (let s = 1; s <= 8; s++) {
+        const cellCourses = visibleCourses.filter(c => {
+          const rKey = state.laneMode === "module" ? c.mod : c.dom;
+          return rKey === row.id && c.sem === s;
+        });
+        html += `<div data-drop-sem="${s}" class="drop-cell min-h-[76px] rounded border border-[var(--border)] bg-[var(--background)] p-1.5 space-y-1.5">`;
+        for (const c of cellCourses) {
+          const isPicked = !c.pool || topo.picks.has(c.id);
+          const isFocus = focus === c.id;
+          const isUp = up.has(c.id);
+          const isDown = down.has(c.id);
+          const isDim = focus && !isFocus && !isUp && !isDown && !conflictIds.has(c.id);
+          const isErr = conflictIds.has(c.id);
+          const isWarn = !isErr && sameSemIds.has(c.id);
+          const isMovedManually = state.ver !== "2025" && c.sem !== c.origSem;
+
+          let cls = "dag-card relative rounded border border-[var(--border)] bg-[var(--card)] p-1.5 cursor-pointer select-none";
+          if (!isPicked) cls += " pool-unpicked";
+          if (isFocus) cls += " node-focus";
+          else if (isErr) cls += " node-err";
+          else if (isWarn) cls += " node-warn";
+          else if (isUp) cls += " node-up";
+          else if (isDown) cls += " node-down";
+          else if (isDim) cls += " node-dim";
+
+          let diffStyle = "";
+          if (state.ver === "diff" && c.ctype !== "kept") {
+            const cb = ctypeBadge(c.ctype);
+            diffStyle = `border-left:3px solid ${cb.col};`;
+          }
+
+          let badgeHtml = "";
+          if (state.ver !== "2025" && (state.ver === "diff" || c.ctype !== "kept")) {
+            const cb = ctypeBadge(c.ctype);
+            badgeHtml = `<span class="text-xs px-1 rounded font-medium" style="background:color-mix(in srgb,${cb.col} 16%,transparent);color:${cb.col}">${cb.txt}</span>`;
+          } else if (c.pool) {
+            badgeHtml = `<span class="text-xs px-1 rounded border border-[var(--border)] text-[var(--muted-foreground)]">${isPicked ? "已选" : "备选"}</span>`;
+          }
+
+          html += `<div id="dag-node-${esc(c.id)}" data-node-id="${esc(c.id)}" ${canDrag && c.sb !== "cross" ? 'draggable="true"' : ""} class="${cls}" style="${diffStyle}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-mono text-[var(--muted-foreground)] truncate">${esc(c.id)}</span>
+              ${badgeHtml}
+            </div>
+            <div class="text-xs font-semibold leading-snug mt-0.5">${esc(c.title)}</div>
+            <div class="flex flex-wrap items-center justify-between gap-1 mt-1 text-xs text-[var(--muted-foreground)]">
+              <span class="tabular-nums">${c.cr}分${c.wk ? ` · ${c.wk}w` : ""}</span>
+              ${c.has_syl ? `<span style="color:var(--primary)">大纲✓</span>` : ""}
+              ${isMovedManually ? `<span class="font-semibold" style="color:var(--chart-3)">调自S${c.origSem}</span>` : ""}
+            </div>
+          </div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div>`;
+    gridEl.innerHTML = html;
+
+    // Bind card click & drag-and-drop events
+    gridEl.querySelectorAll("[data-node-id]").forEach(el => {
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        state.selectedId = el.dataset.nodeId;
+        renderDagGrid();
+        renderInspector();
+        if (window.innerWidth < 768) document.getElementById("inspector-pane").classList.remove("hidden");
+      };
+      if (canDrag) {
+        el.ondragstart = (ev) => {
+          ev.dataTransfer.setData("text/plain", el.dataset.nodeId);
+          el.classList.add("dragging");
+        };
+        el.ondragend = () => el.classList.remove("dragging");
+      }
+    });
+
+    if (canDrag) {
+      gridEl.querySelectorAll("[data-drop-sem]").forEach(cell => {
+        cell.ondragover = (ev) => { ev.preventDefault(); cell.classList.add("drop-active"); };
+        cell.ondragleave = () => cell.classList.remove("drop-active");
+        cell.ondrop = (ev) => {
+          ev.preventDefault();
+          cell.classList.remove("drop-active");
+          const cid = ev.dataTransfer.getData("text/plain");
+          const newSem = parseInt(cell.dataset.dropSem, 10);
+          if (cid && newSem >= 1 && newSem <= 8 && state.simSem[cid] !== undefined) {
+            state.simSem[cid] = newSem;
+            state.selectedId = cid;
+          
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+          }
+        };
+      });
+    }
+
+    gridEl.querySelectorAll("[data-open-mod]").forEach(btn => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();
+        state.activeMod = btn.dataset.openMod;
+        state.tab = "modules";
+      
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+      };
+    });
+
+    requestAnimationFrame(() => drawDagSvgEdges(topo, allRelEdges, focus, up, down));
+  }
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#6366f1";
+  }
+
+  function drawDagSvgEdges(topo, allEdges, focus, up, down) {
+    const svg = document.getElementById("dag-svg");
+    const stage = document.getElementById("dag-stage");
+    if (!svg || !stage || state.tab !== "dag") return;
+    const sRect = stage.getBoundingClientRect();
+    if (sRect.width === 0) return;
+
+    const cPrimary = cssVar("--primary"), cUp = cssVar("--chart-1"), cDown = cssVar("--chart-2"),
+          cErr = cssVar("--error"), cWarn = cssVar("--warning"), cMuted = cssVar("--muted-foreground");
+
+    const drawSet = [];
+    for (const e of allEdges) {
+      const n1 = document.getElementById("dag-node-" + e.s);
+      const n2 = document.getElementById("dag-node-" + e.t);
+      if (!n1 || !n2) continue;
+
+      const sc = topo.cmap[e.s], tc = topo.cmap[e.t];
+      const isErr = (e.r === "backward_prereq" || e.r === "pool_conflict" || (state.ver !== "2025" && sc.sem > tc.sem) || (sc.pool && sc.pool === tc.pool));
+      const isSameSem = (sc.sem === tc.sem && (e.r === "prerequisite_of" || (e.r === "concurrent_support" && state.ver === "2025" && e.m.indexOf("课程大纲") >= 0)));
+      const isCon = (e.r === "concurrent_support" && !isSameSem);
+      const touchesFocus = focus && (e.s === focus || e.t === focus || (up.has(e.s) && (up.has(e.t) || e.t === focus)) || ((e.s === focus || down.has(e.s)) && down.has(e.t)));
+
+      if (state.edgeMode === "cross" && sc.mod === tc.mod && !isErr && !isSameSem) continue;
+      if (state.edgeMode === "smart" && !touchesFocus && !isErr && !isSameSem) {
+        // When no node selected or smart mode, show main professional backbone lightly
+        const isMain27 = (state.ver !== "2025" && e.r === "prerequisite_of" && !sc.pool && !tc.pool && sc.mod !== tc.mod);
+        if (!isMain27 || focus) continue;
+      }
+      drawSet.push({ e, n1, n2, isErr, isSameSem, isCon, touchesFocus });
+    }
+
+    let paths = "";
+    const mkMarker = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${col}"/></marker>`;
+    let defs = `<defs>
+      ${mkMarker("mk-pri", cPrimary)}${mkMarker("mk-up", cUp)}${mkMarker("mk-dn", cDown)}
+      ${mkMarker("mk-err", cErr)}${mkMarker("mk-warn", cWarn)}${mkMarker("mk-mut", cMuted)}
+    </defs>`;
+
+    for (const item of drawSet) {
+      const r1 = item.n1.getBoundingClientRect(), r2 = item.n2.getBoundingClientRect();
+      const x1 = r1.right - sRect.left, y1 = r1.top + r1.height / 2 - sRect.top;
+      const x2 = r2.left - sRect.left, y2 = r2.top + r2.height / 2 - sRect.top;
+      let dStr = "";
+      if (item.e.s && x2 > x1 + 12) {
+        const dx = Math.max(28, (x2 - x1) * 0.45);
+        dStr = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+      } else {
+        // Same-semester or backward inversion curve
+        const mx1 = r1.left + r1.width * 0.5 - sRect.left;
+        const mx2 = r2.left + r2.width * 0.5 - sRect.left;
+        const arcY = Math.min(y1, y2) - (item.isErr ? 32 : 22);
+        dStr = `M ${mx1} ${r1.top - sRect.top} Q ${(mx1 + mx2) / 2} ${arcY}, ${mx2} ${r2.top - sRect.top}`;
+      }
+
+      let col = cMuted, mk = "mk-mut", sw = 1.4, dash = "", op = focus ? 0.35 : 0.42;
+      if (item.isErr) { col = cErr; mk = "mk-err"; sw = 2.4; dash = "5,3"; op = 0.96; }
+      else if (item.isSameSem || item.isCon) { col = cWarn; mk = "mk-warn"; sw = 1.8; dash = "4,3"; op = 0.85; }
+      else if (item.touchesFocus) {
+        col = (item.e.t === focus || up.has(item.e.t)) ? cUp : cDown;
+        mk = (item.e.t === focus || up.has(item.e.t)) ? "mk-up" : "mk-dn";
+        sw = 2.2; op = 0.92;
+      }
+      paths += `<path d="${dStr}" fill="none" stroke="${col}" stroke-width="${sw}" ${dash ? `stroke-dasharray="${dash}"` : ""} opacity="${op}" marker-end="url(#${mk})" />`;
+    }
+    svg.setAttribute("viewBox", `0 0 ${sRect.width} ${sRect.height}`);
+    svg.innerHTML = defs + paths;
+  }
+
+  // --- TAB 2: 6 CAPABILITY MODULE SUB-DAGS ---
+  function renderModulesTab() {
+    const pillsEl = document.getElementById("mod-pills");
+    const stageEl = document.getElementById("mod-detail-stage");
+    const courses = C27_BASE.map(c => ({ ...c, sem: state.simSem[c.id] }));
+    const cmap = Object.fromEntries(courses.map(c => [c.id, c]));
+
+    pillsEl.innerHTML = RAW.modules.map(m => {
+      const on = m.id === state.activeMod;
+      const col = modColor(m.o);
+      const cnt = courses.filter(c => c.mod === m.id).length;
+      return `<button data-mod-pick="${esc(m.id)}" class="px-3 py-1.5 rounded border font-medium transition-all" style="${on ? `border-color:${col};background:color-mix(in srgb,${col} 16%,var(--card));color:var(--foreground)` : "border-color:var(--border);color:var(--muted-foreground)"}">${m.o}. ${esc(m.t)} (${cnt}门)</button>`;
+    }).join("");
+
+    pillsEl.querySelectorAll("[data-mod-pick]").forEach(btn => {
+      btn.onclick = () => { state.activeMod = btn.dataset.modPick; renderModulesTab(); };
+    });
+
+    const mod = RAW.modules.find(m => m.id === state.activeMod) || RAW.modules[0];
+    const modColorVar = modColor(mod.o);
+    const mcourses = courses.filter(c => c.mod === mod.id);
+    const mIds = new Set(mcourses.map(c => c.id));
+    const sems = [...new Set(mcourses.map(c => c.sem))].sort((a, b) => a - b);
+
+    // Cross-module inbound & outbound courses
+    const inEdges = E27.filter(e => !mIds.has(e.s) && mIds.has(e.t));
+    const outEdges = E27.filter(e => mIds.has(e.s) && !mIds.has(e.t));
+    const innerEdges = E27.filter(e => mIds.has(e.s) && mIds.has(e.t));
+
+    const uniqIn = []; const seenIn = new Set();
+    inEdges.forEach(e => { if (!seenIn.has(e.s)) { seenIn.add(e.s); uniqIn.push({ c: cmap[e.s], e }); } });
+    const uniqOut = []; const seenOut = new Set();
+    outEdges.forEach(e => { if (!seenOut.has(e.t)) { seenOut.add(e.t); uniqOut.push({ c: cmap[e.t], e }); } });
+
+    let html = `<div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2.5" style="border-top:4px solid ${modColorVar}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">${mod.o}. ${esc(mod.t)} · <span style="color:${modColorVar}">${esc(mod.s)}</span></h2>
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">${esc(mod.g)}</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs pt-1 border-t border-[var(--border)]">
+        <div class="rounded bg-[var(--background)] border border-[var(--border)] p-2">
+          <div class="font-semibold text-[var(--muted-foreground)]">DIY 实验与实体教学载体</div>
+          <div class="mt-0.5">${esc(mod.c)}</div>
+        </div>
+        <div class="rounded bg-[var(--background)] border border-[var(--border)] p-2">
+          <div class="font-semibold text-[var(--muted-foreground)]">上下游系统能力接口</div>
+          <div class="mt-0.5">输入：${esc(mod.in.join(" / "))} → 输出：${esc(mod.out[0] || "")}</div>
+        </div>
+      </div>
+    </div>`;
+
+    // Interactive Sub-DAG stage
+    html += `<div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 overflow-x-auto">
+      <div class="text-xs font-bold mb-2">模块专属先修拓扑子 DAG（左：上游跨模块输入 ｜ 中：S${sems[0]||1}–S${sems[sems.length-1]||8} 模块内演化 ｜ 右：下游跨模块输出）</div>
+      <div id="subdag-stage" class="relative min-w-[780px]">
+        <svg id="subdag-svg" class="pointer-events-none absolute inset-0 w-full h-full z-20"></svg>
+        <div class="relative z-10 grid gap-2.5 items-start" style="grid-template-columns: 165px repeat(${Math.max(1, sems.length)}, minmax(128px, 1fr)) 165px;">
+          <div class="space-y-1.5">
+            <div class="text-xs font-bold text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">← 上游跨模块输入</div>
+            ${uniqIn.map(x => `<div id="sub-in-${esc(x.c.id)}" data-jump-course="${esc(x.c.id)}" class="rounded border border-[var(--border)] bg-[var(--background)] p-1.5 text-xs cursor-pointer hover:border-[var(--primary)]">
+              <div class="text-[var(--muted-foreground)]">S${x.c.sem} · ${esc(MOD_MAP[x.c.mod].t)}</div>
+              <div class="font-semibold">${esc(x.c.title)}</div>
+            </div>`).join("") || `<div class="text-xs text-[var(--muted-foreground)] p-2">底层起始模块</div>`}
+          </div>`;
+
+    for (const s of sems) {
+      const colCourses = mcourses.filter(c => c.sem === s);
+      html += `<div class="space-y-1.5">
+        <div class="text-xs font-bold text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">S${s} 学期</div>`;
+      for (const c of colCourses) {
+        const isSel = state.selectedId === c.id;
+        html += `<div id="sub-node-${esc(c.id)}" data-jump-course="${esc(c.id)}" class="rounded border p-2 text-xs cursor-pointer transition-all ${isSel ? "node-focus" : "border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]"}">
+          <div class="flex items-center justify-between gap-1 text-[var(--muted-foreground)]">
+            <span class="font-mono">${esc(c.id)}</span><span>${c.cr}分</span>
+          </div>
+          <div class="font-bold mt-0.5">${esc(c.title)}</div>
+          ${c.pool ? `<div class="text-xs text-[var(--warning)] mt-0.5">选修(${esc(c.pool)})</div>` : ""}
+          ${c.has_syl ? `<div class="text-xs mt-0.5 font-medium" style="color:var(--primary)">含完整模拟大纲 ✓</div>` : ""}
+        </div>`;
+      }
+      html += `</div>`;
+    }
+
+    html += `<div class="space-y-1.5">
+        <div class="text-xs font-bold text-center py-1 rounded border border-[var(--border)] bg-[var(--background)]">下游跨模块赋能 →</div>
+        ${uniqOut.map(x => `<div id="sub-out-${esc(x.c.id)}" data-jump-course="${esc(x.c.id)}" class="rounded border border-[var(--border)] bg-[var(--background)] p-1.5 text-xs cursor-pointer hover:border-[var(--primary)]">
+          <div class="text-[var(--muted-foreground)]">S${x.c.sem} · ${esc(MOD_MAP[x.c.mod].t)}</div>
+          <div class="font-semibold">${esc(x.c.title)}</div>
+        </div>`).join("") || `<div class="text-xs text-[var(--muted-foreground)] p-2">终端交付层</div>`}
+      </div></div></div></div>`;
+
+    // Module flagship syllabi cards
+    const modSyls = mcourses.filter(c => RAW.syl[c.id]);
+    if (modSyls.length) {
+      html += `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">` + modSyls.map(c => {
+        const syl = RAW.syl[c.id];
+        return `<div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2 border-b border-[var(--border)] pb-1.5">
+            <div class="font-bold text-sm">S${c.sem} 《${esc(c.title)}》</div>
+            <span class="px-2 py-0.5 rounded border border-[var(--border)]">${c.cr}学分 / 实践${c.prac_h}h</span>
+          </div>
+          <div class="text-[var(--muted-foreground)]">${esc(syl.pos)}</div>
+          <div><strong>载体：</strong>${esc(syl.car)}</div>
+          <div class="space-y-1 pt-1">` + syl.u.map(u =>
+            `<div class="flex items-start justify-between gap-2 rounded bg-[var(--background)] px-2 py-1 border border-[var(--border)]">
+              <span class="font-medium">${esc(u[0])}</span>
+              <span class="shrink-0 font-mono text-[var(--muted-foreground)]">讲${u[1]}+实${u[2]}h</span>
+            </div>`
+          ).join("") + `</div></div>`;
+      }).join("") + `</div>`;
+    }
+
+    stageEl.innerHTML = html;
+    stageEl.querySelectorAll("[data-jump-course]").forEach(el => {
+      el.onclick = () => {
+        const cid = el.dataset.jumpCourse;
+        state.selectedId = cid;
+        const target = cmap[cid];
+        if (target && RAW.modules.some(m => m.id === target.mod)) state.activeMod = target.mod;
+        renderModulesTab();
+        renderInspector();
+      };
+    });
+
+    requestAnimationFrame(() => drawSubDagSvg(inEdges, innerEdges, outEdges));
+  }
+
+  function drawSubDagSvg(inEdges, innerEdges, outEdges) {
+    const svg = document.getElementById("subdag-svg");
+    const stage = document.getElementById("subdag-stage");
+    if (!svg || !stage || state.tab !== "modules") return;
+    const sRect = stage.getBoundingClientRect();
+    if (sRect.width === 0) return;
+
+    const cIn = cssVar("--chart-1"), cInMod = cssVar("--primary"), cOut = cssVar("--chart-2"), cWarn = cssVar("--warning");
+    let paths = `<defs>
+      <marker id="sm-in" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${cIn}"/></marker>
+      <marker id="sm-mod" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${cInMod}"/></marker>
+      <marker id="sm-out" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${cOut}"/></marker>
+      <marker id="sm-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="${cWarn}"/></marker>
+    </defs>`;
+
+    const drawPair = (el1, el2, col, mk, dash) => {
+      if (!el1 || !el2) return;
+      const r1 = el1.getBoundingClientRect(), r2 = el2.getBoundingClientRect();
+      const x1 = r1.right - sRect.left, y1 = r1.top + r1.height / 2 - sRect.top;
+      const x2 = r2.left - sRect.left, y2 = r2.top + r2.height / 2 - sRect.top;
+      let dStr = x2 > x1 + 6
+        ? `M ${x1} ${y1} C ${x1 + (x2 - x1) * 0.45} ${y1}, ${x2 - (x2 - x1) * 0.45} ${y2}, ${x2} ${y2}`
+        : `M ${r1.left + r1.width * 0.5 - sRect.left} ${r1.bottom - sRect.top} L ${r2.left + r2.width * 0.5 - sRect.left} ${r2.top - sRect.top}`;
+      paths += `<path d="${dStr}" fill="none" stroke="${col}" stroke-width="1.8" ${dash ? `stroke-dasharray="${dash}"` : ""} opacity="0.82" marker-end="url(#${mk})" />`;
+    };
+
+    inEdges.forEach(e => drawPair(document.getElementById("sub-in-" + e.s), document.getElementById("sub-node-" + e.t), cIn, "sm-in", "4,2"));
+    innerEdges.forEach(e => {
+      const con = e.r === "concurrent_support";
+      drawPair(document.getElementById("sub-node-" + e.s), document.getElementById("sub-node-" + e.t), con ? cWarn : cInMod, con ? "sm-warn" : "sm-mod", con ? "4,3" : "");
+    });
+    outEdges.forEach(e => drawPair(document.getElementById("sub-node-" + e.s), document.getElementById("sub-out-" + e.t), cOut, "sm-out", "4,2"));
+
+    svg.setAttribute("viewBox", `0 0 ${sRect.width} ${sRect.height}`);
+    svg.innerHTML = paths;
+  }
+
+  // --- TAB 3: 2025 vs 2027 COMPARISON AUDIT ---
+  function renderCompareTab() {
+    const p25 = RAW.compare.p2025, p27 = RAW.compare.p2027;
+    const kn = (RAW.meta && RAW.meta.kpi_notes) || {};
+    const kpis = [
+      { t: "课内总学分", v: `${p27.credits}+${p27.second_class}`, d: kn.credits || `对齐原版 ${p25.credits}+${p25.second_class}（总学时 ${p27.tot_h}h）`, c: "var(--primary)" },
+      { t: "实践与实验总学时", v: `${p27.prac_h}h (${p27.prac_pct}%)`, d: kn.prac || `相比原版 (${p25.prac_h}h / ${p25.prac_pct}%) 变化 ${p27.prac_h - p25.prac_h >= 0 ? "+" : ""}${p27.prac_h - p25.prac_h} 学时`, c: "var(--chart-2)" },
+      { t: "跨学期先修倒挂", v: `${p25.backward_prereqs} → ${p27.backward_prereqs}`, d: kn.backward || "消除先修课晚于后续课的逆序拓扑冲突", c: "var(--success)" },
+      { t: "同池与同学期冲突", v: `${p25.pool_conflicts + p25.same_sem_syllabus_prereqs} → ${p27.pool_conflicts + p27.same_sem_syllabus_prereqs}`, d: kn.conflicts || "清理同选修池互斥与大纲同学期挤压", c: "var(--success)" },
+      { t: "S3 集中实践周数", v: `${p25.sem_stats.S3.conc_w}w → ${p27.sem_stats.S3.conc_w}w`, d: kn.s3 || "均衡大二上集中实践排期，填平低谷断档", c: "var(--chart-1)" },
+      { t: "S4 集中实践周数", v: `${p25.sem_stats.S4.conc_w}w → ${p27.sem_stats.S4.conc_w}w`, d: kn.s4 || "削减峰值学期集中实践挤压负荷", c: "var(--chart-3)" }
+    ];
+    document.getElementById("cmp-kpis").innerHTML = kpis.map(k => `
+      <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-lg p-3 space-y-1">
+        <div class="text-xs text-[var(--muted-foreground)]">${esc(k.t)}</div>
+        <div class="text-lg font-bold tabular-nums" style="color:${k.c}">${esc(k.v)}</div>
+        <div class="text-xs text-[var(--muted-foreground)]">${esc(k.d)}</div>
+      </div>`).join("");
+
+    // Render SVG Bar Charts
+    drawBarChart("chart-credits", ["S1","S2","S3","S4","S5","S6","S7","S8"],
+      s => p25.sem_stats[s].credits, s => p27.sem_stats[s].credits, 32, "分");
+    drawBarChart("chart-weeks", ["S1","S2","S3","S4","S5","S6"],
+      s => p25.sem_stats[s].conc_w, s => p27.sem_stats[s].conc_w, 12, "w");
+
+    // Filters & Lineage table
+    const changedCnt = C27_BASE.filter(c => c.ctype !== "kept" || (c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH")).length;
+    const filters = [
+      { id: "changed", t: `全部重构与专业课 (${changedCnt})` },
+      { id: "promoted", t: "升格必修" },
+      { id: "split", t: "电数分设" },
+      { id: "merged", t: "合并聚焦" },
+      { id: "moved", t: "前移调期" },
+      { id: "upgraded", t: "载体升级" },
+      { id: "demoted_elective", t: "降为选修" },
+      { id: "all", t: "含通识数理全量" }
+    ];
+    document.getElementById("cmp-filters").innerHTML = filters.map(f => {
+      const on = state.cmpFilter === f.id;
+      return `<button data-cf="${f.id}" class="px-2 py-1 rounded border ${on ? "border-[var(--primary)] font-semibold" : "border-[var(--border)] text-[var(--muted-foreground)]"}" style="${on ? "background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)" : ""}">${esc(f.t)}</button>`;
+    }).join("");
+    document.querySelectorAll("[data-cf]").forEach(btn => {
+      btn.onclick = () => { state.cmpFilter = btn.dataset.cf; renderCompareTab(); };
+    });
+
+    const c25Map = Object.fromEntries(C25.map(c => [c.id, c]));
+    let list = C27_BASE.filter(c => {
+      if (state.cmpFilter === "all") return true;
+      if (state.cmpFilter === "changed") return c.ctype !== "kept" || (c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH");
+      return c.ctype === state.cmpFilter;
+    });
+
+    document.getElementById("cmp-tbody").innerHTML = list.map(c => {
+      const cb = ctypeBadge(c.ctype);
+      const olds = c.f25.map(id => {
+        const oc = c25Map[id];
+        return oc ? `S${oc.sem} ${esc(oc.title)} (${oc.cr}分)` : esc(id);
+      }).join("<br/>");
+      return `<tr class="hover:bg-[var(--background)] cursor-pointer" data-cmp-pick="${esc(c.id)}">
+        <td class="py-2 pr-2 font-semibold">${esc(c.title)}<div class="text-xs font-mono text-[var(--muted-foreground)]">${esc(c.id)}</div></td>
+        <td class="py-2 px-2 whitespace-nowrap tabular-nums">S${c.origSem} · ${c.cr}分</td>
+        <td class="py-2 px-2 whitespace-nowrap">${esc(MOD_MAP[c.mod].t)}</td>
+        <td class="py-2 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded font-medium" style="background:color-mix(in srgb,${cb.col} 16%,transparent);color:${cb.col}">${cb.txt}</span></td>
+        <td class="py-2 px-2 text-[var(--muted-foreground)]">${olds}</td>
+        <td class="py-2 pl-2">${esc(c.note)}</td>
+      </tr>`;
+    }).join("");
+
+    document.querySelectorAll("[data-cmp-pick]").forEach(tr => {
+      tr.onclick = () => { state.selectedId = tr.dataset.cmpPick; renderInspector(); };
+    });
+  }
+
+  function drawBarChart(elId, labels, fn25, fn27, maxV, unit) {
+    const el = document.getElementById(elId);
+    const w = 520, h = 210, padL = 36, padB = 34, padT = 24, padR = 12;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const c25 = cssVar("--muted-foreground"), c27 = cssVar("--primary"), cTxt = cssVar("--foreground"), cGrid = cssVar("--border");
+    const step = plotW / labels.length, bw = Math.min(18, step * 0.28);
+
+    let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full min-w-[420px] h-auto">`;
+    // Legend
+    svg += `<rect x="${padL}" y="4" width="12" height="12" rx="2" fill="${c25}" opacity="0.55"/><text x="${padL+16}" y="14" font-size="12" fill="${cTxt}">${esc((RAW.meta && RAW.meta.baseline) || "原版")}</text>`;
+    svg += `<rect x="${padL+100}" y="4" width="12" height="12" rx="2" fill="${c27}"/><text x="${padL+116}" y="14" font-size="12" fill="${cTxt}">${esc((RAW.meta && RAW.meta.target_short) || "新版")}</text>`;
+
+    for (let g = 0; g <= 4; g++) {
+      const y = padT + plotH * (1 - g / 4);
+      const val = (maxV * g / 4).toFixed(0);
+      svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="${cGrid}" stroke-dasharray="3,3"/>`;
+      svg += `<text x="${padL - 5}" y="${y + 4}" font-size="12" text-anchor="end" fill="${c25}">${val}</text>`;
+    }
+
+    labels.forEach((lb, i) => {
+      const v1 = fn25(lb), v2 = fn27(lb);
+      const cx = padL + step * (i + 0.5);
+      const h1 = (v1 / maxV) * plotH, h2 = (v2 / maxV) * plotH;
+      const y1 = padT + plotH - h1, y2 = padT + plotH - h2;
+      svg += `<rect x="${cx - bw - 2}" y="${y1}" width="${bw}" height="${h1}" rx="3" fill="${c25}" opacity="0.55"/>`;
+      svg += `<text x="${cx - bw/2 - 2}" y="${y1 - 4}" font-size="12" text-anchor="middle" fill="${c25}">${v1}</text>`;
+      svg += `<rect x="${cx + 2}" y="${y2}" width="${bw}" height="${h2}" rx="3" fill="${c27}"/>`;
+      svg += `<text x="${cx + bw/2 + 2}" y="${y2 - 4}" font-size="12" text-anchor="middle" fill="${c27}" font-weight="600">${v2}</text>`;
+      svg += `<text x="${cx}" y="${h - 8}" font-size="12" text-anchor="middle" fill="${cTxt}">${lb}</text>`;
+    });
+    svg += `</svg>`;
+    el.innerHTML = svg;
+  }
+
+  // --- TAB 4: 14 SYLLABI + 3D PRINT LINE PBL ---
+  function renderSyllabiTab() {
+    const cMapAll = Object.fromEntries(C27_BASE.map(c => [c.id, c]));
+    const chain = (RAW.meta && RAW.meta.pbl_chain) ? RAW.meta.pbl_chain : Object.keys(RAW.syl || {}).sort((a, b) => (cMapAll[a]?.origSem || 9) - (cMapAll[b]?.origSem || 9)).slice(0, 6).map((cid, idx) => ({
+      step: `${idx + 1}. ${(cMapAll[cid]?.title || cid).slice(0, 12)}`,
+      cid,
+      sub: `S${cMapAll[cid]?.origSem || "?"} · ${(cMapAll[cid]?.cr || "")}学分`
+    }));
+    document.getElementById("pbl-chain").innerHTML = chain.map(s => {
+      const on = state.activeSyl === s.cid;
+      return `<button data-pick-syl="${s.cid}" class="text-left rounded border p-2 transition-all ${on ? "border-[var(--primary)]" : "border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]"}" style="${on ? "background:color-mix(in srgb,var(--primary) 15%,var(--card))" : ""}">
+        <div class="font-bold" style="color:${on ? "var(--primary)" : "var(--foreground)"}">${esc(s.step)}</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${esc(s.sub)}</div>
+      </button>`;
+    }).join("");
+
+    const cMap = Object.fromEntries(C27_BASE.map(c => [c.id, c]));
+    const sylIds = Object.keys(RAW.syl);
+    document.getElementById("syl-list").innerHTML = sylIds.map(cid => {
+      const c = cMap[cid];
+      const on = state.activeSyl === cid;
+      return `<button data-pick-syl="${cid}" class="w-full text-left rounded border px-2.5 py-2 transition-all ${on ? "border-[var(--primary)] font-semibold" : "border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]"}" style="${on ? "background:color-mix(in srgb,var(--primary) 15%,var(--card))" : ""}">
+        <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+          <span>S${c.origSem} · ${esc(MOD_MAP[c.mod].t)}</span>
+          <span class="tabular-nums">${c.cr}分/${c.tot_h}h</span>
+        </div>
+        <div class="mt-0.5">${esc(c.title)}</div>
+      </button>`;
+    }).join("");
+
+    document.querySelectorAll("[data-pick-syl]").forEach(btn => {
+      btn.onclick = () => {
+        state.activeSyl = btn.dataset.pickSyl;
+        state.selectedId = state.activeSyl;
+        renderSyllabiTab();
+        renderInspector();
+      };
+    });
+
+    const curId = RAW.syl[state.activeSyl] ? state.activeSyl : sylIds[0];
+    const c = cMap[curId], syl = RAW.syl[curId];
+    const lecH = c.tot_h - c.prac_h;
+    const pracPct = Math.round(c.prac_h / c.tot_h * 100);
+
+    document.getElementById("syl-detail").innerHTML = `
+      <div class="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+        <div>
+          <div class="text-xs text-[var(--muted-foreground)]">S${c.origSem} · ${esc(c.id)} · ${esc(MOD_MAP[c.mod].t)}</div>
+          <h3 class="text-base font-bold mt-0.5">${esc(c.title)}</h3>
+        </div>
+        <div class="text-xs px-2.5 py-1 rounded border border-[var(--primary)] font-semibold" style="background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary)">${c.cr} 学分 · 总 ${c.tot_h}h（实训占比 ${pracPct}%）</div>
+      </div>
+      <div class="space-y-1.5 text-xs">
+        <div class="flex items-center justify-between text-[var(--muted-foreground)]"><span>讲授 ${lecH}h</span><span>实验/实践/上机 ${c.prac_h}h</span></div>
+        <div class="w-full h-2.5 rounded-full overflow-hidden flex border border-[var(--border)]">
+          <div style="width:${100-pracPct}%;background:var(--chart-1)"></div>
+          <div style="width:${pracPct}%;background:var(--chart-2)"></div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+        <div class="rounded border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1">
+          <div class="font-bold">课程重构定位</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">${esc(syl.pos)}</div>
+        </div>
+        <div class="rounded border border-[var(--border)] bg-[var(--background)] p-2.5 space-y-1">
+          <div class="font-bold">DIY 软硬件载体 & 交付考核</div>
+          <div><strong>载体：</strong>${esc(syl.car)}</div>
+          <div><strong>考核：</strong>${esc(syl.ass)}</div>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-1.5 pr-2">教学单元 / 阶段</th>
+              <th class="py-1.5 px-2 text-right">讲授</th>
+              <th class="py-1.5 px-2 text-right">实践</th>
+              <th class="py-1.5 px-2 text-right">合计</th>
+              <th class="py-1.5 pl-2">核心内容与动手交付点</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">` +
+            syl.u.map(u => `<tr>
+              <td class="py-2 pr-2 font-semibold whitespace-nowrap">${esc(u[0])}</td>
+              <td class="py-2 px-2 text-right tabular-nums">${u[1]}h</td>
+              <td class="py-2 px-2 text-right tabular-nums font-semibold" style="color:var(--chart-2)">${u[2]}h</td>
+              <td class="py-2 px-2 text-right tabular-nums">${u[1]+u[2]}h</td>
+              <td class="py-2 pl-2 text-[var(--muted-foreground)]">${esc(u[3])}</td>
+            </tr>`).join("") +
+          `</tbody>
+        </table>
+      </div>`;
+  }
+
+  // --- RIGHT INSPECTOR PANEL ---
+  function renderInspector() {
+    const body = document.getElementById("inspector-body");
+    const topo = analyzeTopology();
+    let c = topo.cmap[state.selectedId];
+    if (!c) {
+      c = C27_BASE.find(x => x.id === state.selectedId) || topo.courses[0];
+    }
+    const allEdges = [...topo.cleanEdges, ...topo.backward, ...topo.sameSemPre, ...topo.poolConf];
+    const pres = allEdges.filter(e => e.t === c.id && e.r !== "concurrent_support");
+    const fols = allEdges.filter(e => e.s === c.id && e.r !== "concurrent_support");
+    const cons = allEdges.filter(e => (e.s === c.id || e.t === c.id) && e.r === "concurrent_support");
+
+    const jumpChips = (arr, isPre) => arr.map(e => {
+      const targetId = isPre ? e.s : e.t;
+      const tc = topo.cmap[targetId];
+      if (!tc) return "";
+      const isBad = e.r === "backward_prereq" || e.r === "pool_conflict" || (state.ver !== "2025" && (isPre ? tc.sem > c.sem : c.sem > tc.sem));
+      return `<button data-ins-jump="${esc(targetId)}" class="px-2 py-1 rounded border text-left transition-colors hover:border-[var(--primary)]" style="border-color:${isBad ? "var(--error)" : "var(--border)"};background:var(--background)">
+        <span class="font-semibold">S${tc.sem} ${esc(tc.title)}</span>
+        <span class="block text-[var(--muted-foreground)]">${esc(e.m)}</span>
+      </button>`;
+    }).join("") || `<span class="text-[var(--muted-foreground)]">无</span>`;
+
+    let html = `<div class="space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-1">
+        <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)]">${esc(c.id)}</span>
+        <span class="px-2 py-0.5 rounded border border-[var(--border)]">${esc(MOD_MAP[c.mod].t)}</span>
+      </div>
+      <h3 class="text-base font-bold">${esc(c.title)}</h3>
+      <div class="grid grid-cols-3 gap-1.5 pt-1">
+        <div class="rounded bg-[var(--background)] border border-[var(--border)] p-1.5 text-center">
+          <div class="text-[var(--muted-foreground)]">学期</div>
+          <div class="font-bold">S${c.sem}${c.sb === "cross" ? "(跨)" : ""}</div>
+        </div>
+        <div class="rounded bg-[var(--background)] border border-[var(--border)] p-1.5 text-center">
+          <div class="text-[var(--muted-foreground)]">学分/学时</div>
+          <div class="font-bold tabular-nums">${c.cr} / ${c.tot_h}h</div>
+        </div>
+        <div class="rounded bg-[var(--background)] border border-[var(--border)] p-1.5 text-center">
+          <div class="text-[var(--muted-foreground)]">实践学时</div>
+          <div class="font-bold tabular-nums">${c.prac_h}h${c.wk ? ` (${c.wk}w)` : ""}</div>
+        </div>
+      </div>
+    </div>`;
+
+    // Interactive Semester Mover in 2027 Sandbox mode
+    if (state.ver !== "2025" && c.sb !== "cross" && state.simSem[c.id] !== undefined) {
+      html += `<div class="rounded border border-[var(--primary)] p-2 space-y-1.5" style="background:color-mix(in srgb,var(--primary) 9%,var(--background))">
+        <div class="flex items-center justify-between gap-2">
+          <label class="font-semibold">沙盒调期（S1–S8）：</label>
+          <select id="ins-sem-select" class="px-2 py-1 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] font-semibold">
+            ${[1,2,3,4,5,6,7,8].map(s => `<option value="${s}" ${c.sem === s ? "selected" : ""}>第 ${s} 学期 (S${s})${s === c.origSem ? " · 建议原位" : ""}</option>`).join("")}
+          </select>
+        </div>
+        ${c.pool ? `<div class="text-[var(--muted-foreground)]">选修池：<strong>${esc(c.pool)}</strong>（${topo.picks.has(c.id) ? "当前已选 ✓" : "当前未选"}）</div>` : ""}
+      </div>`;
+    }
+
+    if (c.note) {
+      const c25Map = Object.fromEntries(C25.map(x => [x.id, x]));
+      const lineage = (c.f25 || []).map(fid => {
+        const oc = c25Map[fid];
+        return oc ? `S${oc.sem} ${oc.title} (${oc.cr}分)` : fid;
+      }).join("；");
+      html += `<div class="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1">
+        <div class="font-semibold">版本重排与演变说明</div>
+        <div>${esc(c.note)}</div>
+        ${lineage ? `<div class="text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">承接自原版：${esc(lineage)}</div>` : ""}
+      </div>`;
+    }
+
+    html += `<div class="space-y-1.5">
+      <div class="font-semibold">前置先修输入 (${pres.length})</div>
+      <div class="flex flex-col gap-1">${jumpChips(pres, true)}</div>
+    </div>
+    <div class="space-y-1.5">
+      <div class="font-semibold">后续赋能出口 (${fols.length})</div>
+      <div class="flex flex-col gap-1">${jumpChips(fols, false)}</div>
+    </div>`;
+
+    if (cons.length) {
+      html += `<div class="space-y-1.5">
+        <div class="font-semibold">同学期实训协同 (${cons.length})</div>
+        <div class="flex flex-col gap-1">${cons.map(e => {
+          const otherId = e.s === c.id ? e.t : e.s;
+          const oc = topo.cmap[otherId];
+          return oc ? `<button data-ins-jump="${esc(otherId)}" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-left">${esc(oc.title)} · ${esc(e.m)}</button>` : "";
+        }).join("")}</div>
+      </div>`;
+    }
+
+    if (RAW.syl[c.id]) {
+      const syl = RAW.syl[c.id];
+      html += `<div class="rounded border border-[var(--border)] bg-[var(--background)] p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold">模拟大纲（${syl.u.length} 单元）</span>
+          <button id="ins-open-syl" class="underline font-medium" style="color:var(--link)">在大纲库全屏查看 →</button>
+        </div>
+        <div class="text-[var(--muted-foreground)]">${esc(syl.car)}</div>
+        <div class="space-y-1">` + syl.u.map(u =>
+          `<div class="flex justify-between gap-2 border-t border-[var(--border)] pt-1">
+            <span>${esc(u[0])}</span>
+            <span class="shrink-0 font-mono text-[var(--muted-foreground)]">${u[1]+u[2]}h</span>
+          </div>`
+        ).join("") + `</div></div>`;
+    }
+
+    body.innerHTML = html;
+
+    const selEl = document.getElementById("ins-sem-select");
+    if (selEl) {
+      selEl.onchange = () => {
+        state.simSem[c.id] = parseInt(selEl.value, 10);
+      
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+      };
+    }
+    body.querySelectorAll("[data-ins-jump]").forEach(btn => {
+      btn.onclick = () => {
+        state.selectedId = btn.dataset.insJump;
+      
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+      };
+    });
+    const openSyl = document.getElementById("ins-open-syl");
+    if (openSyl) {
+      openSyl.onclick = () => {
+        state.activeSyl = c.id;
+        state.tab = "syllabi";
+      
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+      };
+    }
+  }
+
+  function renderAll() {
+    syncNavChrome();
+    renderHealth();
+    if (state.tab === "dag") renderDagGrid();
+    else if (state.tab === "modules") renderModulesTab();
+    else if (state.tab === "compare") renderCompareTab();
+    else if (state.tab === "syllabi") renderSyllabiTab();
+    renderInspector();
+  }
+
+  // --- Wire Global Controls ---
+  document.querySelectorAll(".nav-tab").forEach(btn => {
+    btn.onclick = () => { state.tab = btn.dataset.tab; renderAll(); };
+  });
+  document.querySelectorAll(".ver-btn").forEach(btn => {
+    btn.onclick = () => {
+      state.ver = btn.dataset.ver;
+      const def25 = (RAW.meta && RAW.meta.default_selected_baseline) || (C25.find(c => c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH") || C25[0] || {}).id;
+      const def27 = (RAW.meta && RAW.meta.default_selected_target) || (C27_BASE.find(c => c.dom !== "DOM-GEN" && c.dom !== "DOM-MATH") || C27_BASE[0] || {}).id;
+      if (state.ver === "2025" && !C25.some(c => c.id === state.selectedId)) state.selectedId = def25;
+      else if (state.ver !== "2025" && !C27_BASE.some(c => c.id === state.selectedId)) state.selectedId = def27;
+    
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+    };
+  });
+  document.getElementById("dag-lane-mode").onchange = (e) => { state.laneMode = e.target.value; renderDagGrid(); };
+  document.getElementById("dag-edge-mode").onchange = (e) => { state.edgeMode = e.target.value; renderDagGrid(); };
+  document.getElementById("dag-show-gen").onchange = (e) => { state.showGen = e.target.checked; renderDagGrid(); };
+
+  document.getElementById("btn-reset-sim").onclick = () => {
+    C27_BASE.forEach(c => { state.simSem[c.id] = c.origSem; });
+    RAW.pools_2027.forEach(p => { state.picks27[p.id] = p.default_pick; });
+    state.ver = "2027";
+  
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+  };
+
+  document.getElementById("btn-export-json").onclick = () => {
+    const topo = analyzeTopology();
+    const out = {
+      version: state.ver,
+      selected_credits: topo.totCr,
+      practical_hours: topo.totPr,
+      backward_prereqs: topo.backward.map(x => `${x.s}->${x.t}`),
+      same_sem_conflicts: topo.sameSemPre.map(x => `${x.s}->${x.t}`),
+      elective_picks: state.ver === "2025" ? state.picks25 : state.picks27,
+      moved_courses: C27_BASE.filter(c => state.simSem[c.id] !== c.origSem).map(c => ({ id: c.id, title: c.title, from: c.origSem, to: state.simSem[c.id] }))
+    };
+    document.getElementById("export-text").value = JSON.stringify(out, null, 2);
+    document.getElementById("export-modal").classList.remove("hidden");
+  };
+  document.getElementById("close-export").onclick = () => document.getElementById("export-modal").classList.add("hidden");
+  document.getElementById("copy-export").onclick = () => {
+    navigator.clipboard && navigator.clipboard.writeText(document.getElementById("export-text").value);
+    document.getElementById("copy-export").textContent = "已复制 ✓";
+    setTimeout(() => { document.getElementById("copy-export").textContent = "复制到剪贴板"; }, 1200);
+  };
+
+  // Search box
+  const searchIn = document.getElementById("global-search"), drop = document.getElementById("search-dropdown");
+  searchIn.oninput = () => {
+    const q = searchIn.value.trim().toLowerCase();
+    if (!q) { drop.classList.add("hidden"); return; }
+    const pool = (state.ver === "2025" ? C25 : C27_BASE).filter(c =>
+      c.title.toLowerCase().includes(q) || c.id.toLowerCase().includes(q) || (c.note || "").toLowerCase().includes(q)
+    ).slice(0, 12);
+    if (!pool.length) {
+      drop.innerHTML = `<div class="p-2.5 text-xs text-[var(--muted-foreground)]">未匹配到课程</div>`;
+    } else {
+      drop.innerHTML = pool.map(c => `<button data-s-id="${esc(c.id)}" class="w-full text-left px-3 py-2 hover:bg-[var(--background)] text-xs flex justify-between gap-2">
+        <span class="font-medium">${esc(c.title)}</span>
+        <span class="font-mono text-[var(--muted-foreground)]">S${c.origSem || c.sem} · ${esc(c.id)}</span>
+      </button>`).join("");
+      drop.querySelectorAll("[data-s-id]").forEach(b => {
+        b.onclick = () => {
+          state.selectedId = b.dataset.sId;
+          const found = C27_BASE.find(x => x.id === state.selectedId);
+          if (found && (found.dom === "DOM-GEN" || found.dom === "DOM-MATH")) state.showGen = true;
+          document.getElementById("dag-show-gen").checked = state.showGen;
+          drop.classList.add("hidden");
+        
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+        };
+      });
+    }
+    drop.classList.remove("hidden");
+  };
+  document.addEventListener("click", (ev) => {
+    if (!searchIn.contains(ev.target) && !drop.contains(ev.target)) drop.classList.add("hidden");
+  });
+
+  // Mobile inspector drawer
+  document.getElementById("mobile-inspector-btn").onclick = () => document.getElementById("inspector-pane").classList.remove("hidden");
+  document.getElementById("close-inspector-btn").onclick = () => document.getElementById("inspector-pane").classList.add("hidden");
+
+  // Theme change & resize listeners
+  window.addEventListener("themechange", () => renderAll());
+  window.addEventListener("resize", () => {
+    if (state.tab === "dag") {
+      const t = analyzeTopology();
+      const allE = [...t.cleanEdges, ...t.backward, ...t.sameSemPre, ...t.poolConf];
+      const { up, down } = getBFS(state.selectedId, allE);
+      drawDagSvgEdges(t, allE, state.selectedId, up, down);
+    } else if (state.tab === "modules") {
+      renderModulesTab();
+    }
+  });
+
+
+  function syncMetaLabels() {
+    const m = RAW.meta || {};
+    const baseName = m.baseline || "原版";
+    const tgtShort = m.target_short || "新版模拟";
+    document.title = `${m.major || "培养方案"} · ${tgtShort}与多维 DAG 沙盒工作台`;
+    const h1 = document.getElementById("hdr-title");
+    if (h1) h1.textContent = `${m.major || "培养方案"} · ${m.target || tgtShort}重排与 DAG 沙盒`;
+    const hb = document.getElementById("hdr-badge");
+    if (hb && m.badge) hb.textContent = m.badge;
+    const hs = document.getElementById("hdr-sub");
+    if (hs && m.subtitle) hs.textContent = m.subtitle;
+    const back = document.getElementById("portal-back-link");
+    if (back && m.backUrl) {
+      back.href = m.backUrl;
+      if (m.backLabel) back.textContent = m.backLabel;
+      back.classList.remove("hidden");
+    }
+    const vb27 = document.getElementById("ver-btn-target");
+    if (vb27) vb27.textContent = `${tgtShort}（拖拽排课）`;
+    const vb25 = document.getElementById("ver-btn-base");
+    if (vb25) vb25.textContent = `${baseName}对照（看卡点）`;
+    const vbDiff = document.getElementById("ver-btn-diff");
+    if (vbDiff) vbDiff.textContent = `${baseName}→${tgtShort} 变革 Diff`;
+    const olm = document.getElementById("opt-lane-mod");
+    if (olm) olm.textContent = `泳道：按 ${RAW.modules.length} 大能力模块`;
+    const old = document.getElementById("opt-lane-dom");
+    if (old) old.textContent = `泳道：按 ${RAW.domains.length} 个学科内容域`;
+    const tc = document.getElementById("tab-btn-compare");
+    if (tc) tc.textContent = `3. ${baseName} vs ${tgtShort} 对比审计与变革矩阵`;
+    const ts = document.getElementById("tab-btn-syllabi");
+    if (ts) ts.textContent = `4. ${m.tab4_title || `${Object.keys(RAW.syl || {}).length} 门核心重构大纲`}`;
+    const cc = document.getElementById("cmp-cr-title");
+    if (cc) cc.textContent = `S1–S8 学分负荷对比（${baseName} vs ${tgtShort}）`;
+    const cl = document.getElementById("cmp-list-title");
+    if (cl) cl.textContent = `${baseName} → ${tgtShort} 课程演变清单与重排理由`;
+    const pt = document.getElementById("pbl-chain-title");
+    if (pt && m.pbl_title) pt.textContent = m.pbl_title;
+    const st = document.getElementById("syl-list-title");
+    if (st) st.textContent = `${Object.keys(RAW.syl || {}).length} 门核心重构模拟大纲目录`;
+  }
+
+  const savedTheme = localStorage.getItem("twl-dag-theme");
+  if (savedTheme === "light" || savedTheme === "dark") {
+    document.documentElement.dataset.theme = savedTheme;
+  }
+  const themeBtn = document.getElementById("theme-toggle");
+  const syncThemeBtn = () => {
+    if (!themeBtn) return;
+    const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    themeBtn.textContent = cur === "dark" ? "☀️ 浅色" : "🌙 深色";
+  };
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("twl-dag-theme", next);
+      syncThemeBtn();
+      window.dispatchEvent(new Event("themechange"));
+    };
+  }
+  syncMetaLabels();
+
+  renderAll();
+  </script>
+</body>
+</html>

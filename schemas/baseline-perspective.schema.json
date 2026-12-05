@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://teaching-works-lab.github.io/curriculum-dag-kit/schemas/baseline-perspective.schema.json",
+  "title": "Baseline Curriculum Multi-Dimensional Perspective Dataset",
+  "type": "object",
+  "required": [
+    "prog",
+    "defaultPicks",
+    "audit",
+    "stats",
+    "catOrder",
+    "catLabels",
+    "domOrder",
+    "domLabels",
+    "domMeta",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "prog": {
+      "type": "object",
+      "required": ["id", "title", "major", "code", "edition", "credits_display", "curricular_credits", "total_hours"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "major": { "type": "string", "minLength": 1 },
+        "code": { "type": "string" },
+        "edition": { "type": "string", "minLength": 1 },
+        "credits_display": { "type": "string" },
+        "curricular_credits": { "type": "number", "minimum": 0 },
+        "second_classroom_credits": { "type": "number", "minimum": 0 },
+        "total_hours": { "type": "number", "minimum": 0 },
+        "practical_credits": { "type": "number", "minimum": 0 },
+        "practical_ratio": { "type": "number", "minimum": 0 }
+      }
+    },
+    "defaultPicks": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "audit": { "type": "object" },
+    "stats": {
+      "type": "object",
+      "required": ["node_counts", "edge_counts", "total_nodes", "total_edges"],
+      "properties": {
+        "node_counts": { "type": "object" },
+        "edge_counts": { "type": "object" },
+        "total_nodes": { "type": "integer", "minimum": 0 },
+        "total_edges": { "type": "integer", "minimum": 0 },
+        "matched_syllabi": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "catOrder": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "catLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "domOrder": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "domLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "domMeta": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["st", "ig", "ci"],
+        "properties": {
+          "st": { "type": "string" },
+          "ig": { "type": "integer", "enum": [0, 1] },
+          "ci": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "ty", "t"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "ty": { "type": "string", "minLength": 1 },
+          "t": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 4
+      }
+    },
+    "ui": {
+      "type": "object",
+      "properties": {
+        "defaultSelectedId": { "type": "string" },
+        "backUrl": { "type": "string" },
+        "backLabel": { "type": "string" }
+      }
+    }
+  }
+}

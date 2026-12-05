@@ -1,0 +1,35 @@
+{
+  "name": "curriculum-dag-kit",
+  "version": "0.1.0",
+  "description": "Reusable standard HTML templates, JSON Schemas, validation engine, and compiler for curriculum perspective and revision DAG workbenches.",
+  "author": {
+    "name": "Teaching Works Lab",
+    "url": "https://github.com/Teaching-Works-Lab"
+  },
+  "homepage": "https://github.com/Teaching-Works-Lab/curriculum-dag-kit",
+  "repository": "https://github.com/Teaching-Works-Lab/curriculum-dag-kit",
+  "keywords": [
+    "education",
+    "curriculum",
+    "dag",
+    "training-program",
+    "visualization"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Curriculum DAG Kit",
+    "shortDescription": "Build validated baseline perspective and revision DAG HTML workbenches.",
+    "longDescription": "Convert structured training-program data into standalone interactive 2D swimlane DAG perspective views, elective single-pick calculators, topology conflict diagnostics, and cross-edition revision sandboxes.",
+    "developerName": "Teaching Works Lab",
+    "category": "Education",
+    "capabilities": [
+      "Scaffold baseline perspective datasets from program.json",
+      "Validate credit conservation, single-pick pools, and topology order",
+      "Compile standalone offline-ready interactive DAG HTML workbenches"
+    ],
+    "defaultPrompt": [
+      "Generate a 2025 baseline perspective and 2027 revision DAG workbench from this program dataset.",
+      "Validate this curriculum revision JSON for zero backward prerequisites and compile the HTML workbench."
+    ]
+  }
+}
